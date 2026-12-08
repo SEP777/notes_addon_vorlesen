@@ -11,6 +11,9 @@ use App\Support\ReadAudio;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
+// The addon's classes load with the addon.
+beforeEach(fn () => useAddon('vorlesen'));
+
 /** A tiny 16-bit mono WAV with the given samples. */
 function vorlesenWav(string $pcm, int $rate = 24000): string
 {
@@ -66,6 +69,7 @@ it('speaks notes with a read link for users who switched it on', function () {
     foreach ([$note, $foreign] as $n) {
         $n->timestamps = false;
         $n->forceFill(['read_token' => hash('sha256', (string) $n->id), 'read_token_at' => now()])->saveQuietly();
+        $n->timestamps = true;
     }
 
     Http::fake([
@@ -96,6 +100,7 @@ it('waits and tries again later when the Space fails', function () {
     $note = Note::factory()->for($user)->create(['body' => '<p>Text</p>']);
     $note->timestamps = false;
     $note->forceFill(['read_token' => hash('sha256', 'x'), 'read_token_at' => now()])->saveQuietly();
+    $note->timestamps = true;
     $this->travel(3)->minutes();
 
     Http::fake(['*' => Http::response('busy', 503)]);
