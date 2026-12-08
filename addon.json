@@ -1,0 +1,9 @@
+{
+    "id": "vorlesen",
+    "name": "Vorlesen",
+    "description": "Vertont Notizen mit Vorlese-Link mit der Stimme Kartoffelbox (Hugging Face) – abrufbar als .wav.",
+    "version": "0.1.0",
+    "requires": "^1.2",
+    "permissions": ["notes.read", "network"],
+    "per_user": true
+}
