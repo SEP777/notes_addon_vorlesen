@@ -3,17 +3,23 @@
 declare(strict_types=1);
 
 use Addons\Vorlesen\Gemini;
+use Addons\Vorlesen\RenderAudio;
 use Addons\Vorlesen\Speech;
 use Addons\Vorlesen\Voices;
 use Addons\Vorlesen\Wav;
 use App\Models\Note;
 use App\Models\User;
 use App\Support\ReadAudio;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 
-// The addon's classes load with the addon.
-beforeEach(fn () => useAddon('vorlesen'));
+// The addon's classes load with the addon. Switching it on runs its migrations
+// through Artisan first, so the command is added to that running Artisan here.
+beforeEach(function () {
+    useAddon('vorlesen');
+    Artisan::registerCommand(app(RenderAudio::class));
+});
 
 /** A tiny 16-bit mono WAV with the given samples. */
 function vorlesenWav(string $pcm, int $rate = 24000): string
