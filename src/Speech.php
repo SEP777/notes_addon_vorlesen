@@ -2,13 +2,13 @@
 
 namespace Addons\Vorlesen;
 
-/** Zerlegt Text in Stücke, die Kartoffelbox auf einmal spricht (höchstens 300 Zeichen). */
+/** Zerlegt Text in Stücke, die Gemini auf einmal spricht. */
 class Speech
 {
-    public const MAX = 300;
+    public const MAX = 4000;
 
-    /** Schutz für das Kontingent: längere Texte werden nach so vielen Stücken abgeschnitten. */
-    public const MAX_CHUNKS = 30;
+    /** Schutz für das kleine Gratis-Kontingent (Anfragen pro Tag): längere Texte werden nach so vielen Stücken abgeschnitten. */
+    public const MAX_CHUNKS = 3;
 
     /** @return list<string> */
     public static function chunks(string $text, int $max = self::MAX): array

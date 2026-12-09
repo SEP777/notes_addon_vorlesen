@@ -1,0 +1,64 @@
+<?php
+
+namespace Addons\Vorlesen;
+
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+/**
+ * Spricht Text mit der Sprachausgabe der Gemini API (Google AI Studio). Ein
+ * Aufruf nimmt das ganze Briefing; der Stil steht als Anweisung davor.
+ */
+class Gemini
+{
+    public const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+
+    /** Überschreibbar per GEMINI_TTS_MODEL / GEMINI_TTS_VOICE in der .env. */
+    public const MODEL = 'gemini-2.5-flash-preview-tts';
+
+    public const VOICE = 'Puck';
+
+    public const STYLE = 'Lies den folgenden deutschen Text vor wie ein gut gelaunter, leicht sarkastischer Kumpel am frühen Morgen: locker, lebendig, mit Witz und Wärme, natürliche Pausen, nicht übertrieben. Lies nur den Text, nicht diese Anweisung:';
+
+    /** @return string WAV-Datei */
+    public function speak(string $text): string
+    {
+        $model = (string) (config('services.gemini.tts_model') ?: self::MODEL);
+        if (! preg_match('/^[a-z0-9.\-]+$/', $model)) {
+            throw new RuntimeException('GEMINI_TTS_MODEL ist ungültig.');
+        }
+
+        $response = Http::withHeaders(['x-goog-api-key' => (string) config('services.gemini.key')])
+            ->connectTimeout(15)->timeout(300)
+            ->post(self::API.$model.':generateContent', [
+                'contents' => [['parts' => [['text' => self::STYLE."\n\n".$text]]]],
+                'generationConfig' => [
+                    'responseModalities' => ['AUDIO'],
+                    'speechConfig' => ['voiceConfig' => ['prebuiltVoiceConfig' => [
+                        'voiceName' => (string) (config('services.gemini.tts_voice') ?: self::VOICE),
+                    ]]],
+                ],
+            ]);
+        if ($response->failed()) {
+            // Google's message says why (quota, unknown model, bad key) – never the text.
+            throw new RuntimeException("Gemini antwortet mit {$response->status()}: ".mb_substr((string) $response->json('error.message'), 0, 200));
+        }
+
+        $audio = $response->json('candidates.0.content.parts.0.inlineData');
+        $pcm = is_array($audio) ? base64_decode((string) ($audio['data'] ?? ''), true) : false;
+        if ($pcm === false || $pcm === '') {
+            throw new RuntimeException('Gemini hat keine Audiodaten geliefert.');
+        }
+        // Raw 16-bit mono PCM, e.g. "audio/L16;codec=pcm;rate=24000".
+        $rate = preg_match('/rate=(\d+)/', (string) ($audio['mimeType'] ?? ''), $m) ? (int) $m[1] : 24000;
+
+        return self::wav($pcm, $rate);
+    }
+
+    public static function wav(string $pcm, int $rate): string
+    {
+        return 'RIFF'.pack('V', 36 + strlen($pcm)).'WAVE'
+            .'fmt '.pack('VvvVVvv', 16, 1, 1, $rate, $rate * 2, 2, 16)
+            .'data'.pack('V', strlen($pcm)).$pcm;
+    }
+}

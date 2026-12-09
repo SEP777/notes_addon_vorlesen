@@ -1,23 +1,23 @@
 # Vorlesen
 
-Das Addon **Vorlesen** macht aus Notizen mit **Vorlese-Link** (Notiz-Menü **… → Vorlese-Link …**) eine Audiodatei. Gesprochen wird mit **Kartoffelbox**, einer ausdrucksstarken deutschen KI-Stimme auf Hugging Face.
+Das Addon **Vorlesen** macht aus Notizen mit **Vorlese-Link** (Notiz-Menü **… → Vorlese-Link …**) eine Audiodatei. Gesprochen wird mit der Sprachausgabe von **Gemini** (Google): eine natürliche KI-Stimme, die locker und gut gelaunt vorliest.
 
 ## So funktioniert es
 
 - Schalte das Addon unter **Einstellungen → Erweiterungen** ein.
-- Alle fünf Minuten prüft Notes, ob sich der Text einer Notiz mit Vorlese-Link geändert hat. Steht er seit zwei Minuten still, wird er vertont – Abschnitt für Abschnitt (je höchstens 300 Zeichen) und zu einer Datei zusammengesetzt.
+- Alle fünf Minuten prüft Notes, ob sich der Text einer Notiz mit Vorlese-Link geändert hat. Steht er seit zwei Minuten still, wird er vertont – meist in einem Stück.
 - Die Audiodatei holst du über deinen Vorlese-Link mit **`.wav`** statt `.txt` am Ende, auch mit `?heute=1`.
 - Solange es zum aktuellen Text noch keine Audiodatei gibt, antwortet die Adresse mit „nicht gefunden“. Dein Handy kann dann den Text über `.txt` vorlesen.
-- Schlägt das Vertonen fehl (Hugging Face ausgelastet, Kontingent aufgebraucht), versucht Notes es nach 15 Minuten noch einmal.
+- Schlägt das Vertonen fehl (Kontingent aufgebraucht, Dienst gestört), versucht Notes es nach 15 Minuten noch einmal.
 
 ## Handy (MacroDroid)
 
-1. Aktion **HTTP-Anfrage** (GET) auf die `.wav`-Adresse mit `?heute=1`, Antwort als Datei speichern, z. B. `Download/briefing.wav`.
-2. Aktion **Sound abspielen** bzw. **Mediendatei abspielen** mit dieser Datei.
-3. Als Rückfall: Ist die Anfrage fehlgeschlagen (Antwortcode nicht 200), die `.txt`-Adresse holen und mit **Text ansagen** vorlesen.
+1. Aktion **HTTP-Anfrage** (GET) auf die `.wav`-Adresse mit `?heute=1`, Antwortcode in eine Zahl-Variable, Antwort als Datei speichern, z. B. `Download/briefing.wav`.
+2. **Wenn** der Antwortcode 200 ist: **Sound abspielen** mit dieser Datei.
+3. **Sonst**: die `.txt`-Adresse in eine Text-Variable holen und mit **Text ansagen** vorlesen.
 
 ## Gut zu wissen
 
-- Für den Server braucht der Admin einen Hugging-Face-Token (Typ „Read“) in der `.env`: `HUGGINGFACE_TOKEN=hf_…`. Ohne Token passiert nichts.
-- Der Text der Notiz geht dafür an Hugging Face. Vertont werden nur Notizen, für die du selbst einen Vorlese-Link erzeugt hast.
-- Sehr lange Texte werden nach etwa 30 Abschnitten abgeschnitten, damit das kostenlose Kontingent reicht.
+- Für den Server braucht der Admin einen kostenlosen API-Schlüssel aus Google AI Studio in der `.env`: `GEMINI_API_KEY=…`. Ohne Schlüssel passiert nichts. Optional: `GEMINI_TTS_MODEL` (Sprachmodell) und `GEMINI_TTS_VOICE` (Stimme, Standard „Puck“).
+- Der Text der Notiz geht dafür an Google. Im kostenlosen Tarif darf Google ihn zur Verbesserung seiner Dienste nutzen. Vertont werden nur Notizen, für die du selbst einen Vorlese-Link erzeugt hast.
+- Das Gratis-Kontingent erlaubt nur wenige Anfragen am Tag. Sehr lange Texte (über etwa 12.000 Zeichen) werden darum abgeschnitten.

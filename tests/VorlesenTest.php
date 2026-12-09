@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Addons\Vorlesen\Kartoffelbox;
+use Addons\Vorlesen\Gemini;
 use Addons\Vorlesen\Speech;
 use Addons\Vorlesen\Wav;
 use App\Models\Note;
@@ -24,14 +24,14 @@ function vorlesenWav(string $pcm, int $rate = 24000): string
 
 it('splits text into pieces of at most 300 characters at sentence ends', function () {
     $sentence = 'Na, auch mal wach? ';
-    $chunks = Speech::chunks(str_repeat($sentence, 40)."\n\nNeuer Absatz.");
+    $chunks = Speech::chunks(str_repeat($sentence, 40)."\n\nNeuer Absatz.", 300);
 
     expect($chunks)->not->toBeEmpty()
         ->and(max(array_map('mb_strlen', $chunks)))->toBeLessThanOrEqual(300)
         ->and(end($chunks))->toBe('Neuer Absatz.')
         ->and($chunks[0])->toEndWith('wach?');
 
-    $long = Speech::chunks(str_repeat('Wort ', 200));
+    $long = Speech::chunks(str_repeat('Wort ', 200), 300);
     expect(max(array_map('mb_strlen', $long)))->toBeLessThanOrEqual(300)
         ->and(Speech::chunks("  \n\n "))->toBe([]);
 });
@@ -48,17 +48,16 @@ it('joins WAV pieces with a short pause', function () {
     expect(fn () => Wav::parse('kein wav'))->toThrow(RuntimeException::class);
 });
 
-it('takes only files from the Space itself', function () {
-    $ok = "event: complete\ndata: [{\"path\": \"/tmp/a.wav\", \"url\": \"".Kartoffelbox::SPACE."/gradio_api/file=/tmp/a.wav\"}]\n";
-    expect(Kartoffelbox::fileUrl($ok))->toBe(Kartoffelbox::SPACE.'/gradio_api/file=/tmp/a.wav');
+it('wraps Gemini PCM into a WAV file', function () {
+    [$fmt, $pcm] = Wav::parse(Gemini::wav("\x01\x00\x02\x00", 24000));
 
-    expect(fn () => Kartoffelbox::fileUrl("event: complete\ndata: [{\"url\": \"http://169.254.169.254/x\"}]"))->toThrow(RuntimeException::class);
-    expect(fn () => Kartoffelbox::fileUrl("event: error\ndata: \"GPU quota\""))->toThrow(RuntimeException::class);
+    expect($pcm)->toBe("\x01\x00\x02\x00")
+        ->and(unpack('Vrate', substr($fmt, 4, 4))['rate'])->toBe(24000);
 });
 
 it('speaks notes with a read link for users who switched it on', function () {
     Storage::fake('local');
-    config(['services.huggingface.token' => 'hf_test']);
+    config(['services.gemini.key' => 'g_test']);
     $user = User::factory()->create();
     $other = User::factory()->create();
     useAddon('vorlesen', $user);
@@ -73,9 +72,9 @@ it('speaks notes with a read link for users who switched it on', function () {
     }
 
     Http::fake([
-        Kartoffelbox::SPACE.'/gradio_api/call/generate_tts_audio' => Http::response(['event_id' => 'e1']),
-        Kartoffelbox::SPACE.'/gradio_api/call/generate_tts_audio/e1' => Http::response("event: complete\ndata: [{\"url\": \"".Kartoffelbox::SPACE."/gradio_api/file=/tmp/a.wav\"}]\n"),
-        Kartoffelbox::SPACE.'/gradio_api/file=/tmp/a.wav' => Http::response(vorlesenWav("\x01\x00")),
+        Gemini::API.'*' => Http::response(['candidates' => [['content' => ['parts' => [['inlineData' => [
+            'mimeType' => 'audio/L16;codec=pcm;rate=24000', 'data' => base64_encode("\x01\x00"),
+        ]]]]]]]),
     ]);
 
     // Fresh text waits until it stands still.
@@ -88,13 +87,16 @@ it('speaks notes with a read link for users who switched it on', function () {
     expect(ReadAudio::fresh($note))->not->toBeNull()
         ->and(ReadAudio::fresh($plain))->toBeNull()
         ->and(ReadAudio::fresh($foreign))->toBeNull();
-    Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer hf_test')
-        && ($request->data()['data'][0] ?? null) === 'Guten Morgen. Heute ist ein Termin.');
+    Http::assertSentCount(1);
+    Http::assertSent(fn ($request) => $request->hasHeader('x-goog-api-key', 'g_test')
+        && str_ends_with((string) $request->url(), Gemini::MODEL.':generateContent')
+        && str_ends_with($request->data()['contents'][0]['parts'][0]['text'], 'Guten Morgen. Heute ist ein Termin.')
+        && $request->data()['generationConfig']['responseModalities'] === ['AUDIO']);
 });
 
-it('waits and tries again later when the Space fails', function () {
+it('waits and tries again later when Gemini fails', function () {
     Storage::fake('local');
-    config(['services.huggingface.token' => 'hf_test']);
+    config(['services.gemini.key' => 'g_test']);
     $user = User::factory()->create();
     useAddon('vorlesen', $user);
     $note = Note::factory()->for($user)->create(['body' => '<p>Text</p>']);
@@ -103,7 +105,7 @@ it('waits and tries again later when the Space fails', function () {
     $note->timestamps = true;
     $this->travel(3)->minutes();
 
-    Http::fake(['*' => Http::response('busy', 503)]);
+    Http::fake(['*' => Http::response(['error' => ['message' => 'Quota exceeded']], 429)]);
     $this->artisan('vorlesen:render')->assertSuccessful();
     $this->artisan('vorlesen:render')->assertSuccessful();
 

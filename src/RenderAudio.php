@@ -15,7 +15,7 @@ class RenderAudio extends Command
 {
     protected $signature = 'vorlesen:render';
 
-    protected $description = 'Vertont Notizen mit Vorlese-Link (Kartoffelbox auf Hugging Face).';
+    protected $description = 'Vertont Notizen mit Vorlese-Link (Sprachausgabe der Gemini API).';
 
     /** Erst vertonen, wenn der Text so lange still steht (Claude oder Tippen ist fertig). */
     public const SETTLE_MINUTES = 2;
@@ -23,10 +23,10 @@ class RenderAudio extends Command
     /** Nach einem Fehler so lange warten, bevor derselbe Text noch einmal versucht wird. */
     public const RETRY_MINUTES = 15;
 
-    public function handle(Addons $addons, Kartoffelbox $voice): int
+    public function handle(Addons $addons, Gemini $voice): int
     {
-        if (! config('services.huggingface.token')) {
-            $this->warn('HUGGINGFACE_TOKEN fehlt in der .env – nichts zu tun.');
+        if (! config('services.gemini.key')) {
+            $this->warn('GEMINI_API_KEY fehlt in der .env – nichts zu tun.');
 
             return self::SUCCESS;
         }
