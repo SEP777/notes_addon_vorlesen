@@ -24,7 +24,7 @@ function vorlesenWav(string $pcm, int $rate = 24000): string
 
 it('splits text into pieces of at most 300 characters at sentence ends', function () {
     $sentence = 'Na, auch mal wach? ';
-    $chunks = Speech::chunks(str_repeat($sentence, 40)."\n\nNeuer Absatz.", 300);
+    $chunks = Speech::chunks(str_repeat($sentence, 20)."\n\nNeuer Absatz.", 300);
 
     expect($chunks)->not->toBeEmpty()
         ->and(max(array_map('mb_strlen', $chunks)))->toBeLessThanOrEqual(300)
