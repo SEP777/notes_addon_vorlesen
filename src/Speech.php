@@ -13,20 +13,22 @@ class Speech
     /** @return list<string> */
     public static function chunks(string $text, int $max = self::MAX): array
     {
+        // Paragraphs share a piece while it fits (keeps the pauses), so a briefing is one call.
         $chunks = [];
+        $current = '';
         foreach (preg_split('/\n\s*\n/u', $text) ?: [] as $paragraph) {
             $paragraph = trim((string) preg_replace('/\s+/u', ' ', $paragraph));
-            if ($paragraph === '') {
-                continue;
-            }
-            $current = '';
-            foreach (self::pieces($paragraph, $max) as $piece) {
-                if ($current !== '' && mb_strlen($current.' '.$piece) > $max) {
+            $glue = "\n\n";
+            foreach ($paragraph === '' ? [] : self::pieces($paragraph, $max) as $piece) {
+                if ($current !== '' && mb_strlen($current.$glue.$piece) > $max) {
                     $chunks[] = $current;
                     $current = '';
                 }
-                $current = $current === '' ? $piece : $current.' '.$piece;
+                $current = $current === '' ? $piece : $current.$glue.$piece;
+                $glue = ' ';
             }
+        }
+        if ($current !== '') {
             $chunks[] = $current;
         }
 

@@ -28,8 +28,9 @@ it('splits text into pieces of at most 300 characters at sentence ends', functio
 
     expect($chunks)->not->toBeEmpty()
         ->and(max(array_map('mb_strlen', $chunks)))->toBeLessThanOrEqual(300)
-        ->and(end($chunks))->toBe('Neuer Absatz.')
-        ->and($chunks[0])->toEndWith('wach?');
+        ->and(end($chunks))->toEndWith("wach?\n\nNeuer Absatz.")
+        ->and($chunks[0])->toEndWith('wach?')
+        ->and(Speech::chunks("Eins.\n\nZwei.\n\n\nDrei."))->toBe(["Eins.\n\nZwei.\n\nDrei."]);
 
     $long = Speech::chunks(str_repeat('Wort ', 200), 300);
     expect(max(array_map('mb_strlen', $long)))->toBeLessThanOrEqual(300)
