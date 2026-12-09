@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Addons\Vorlesen\Gemini;
 use Addons\Vorlesen\Speech;
+use Addons\Vorlesen\Voices;
 use Addons\Vorlesen\Wav;
 use App\Models\Note;
 use App\Models\User;
@@ -120,4 +121,64 @@ it('waits and tries again later when Gemini fails', function () {
 
     Http::assertSentCount(1);
     expect(ReadAudio::fresh($note))->toBeNull();
+});
+
+/** A Gemini answer with one PCM sample. */
+function vorlesenGemini(): void
+{
+    Http::fake([Gemini::API.'*' => Http::response(['candidates' => [['content' => ['parts' => [['inlineData' => [
+        'mimeType' => 'audio/L16;codec=pcm;rate=24000', 'data' => base64_encode("\x01\x00"),
+    ]]]]]]])]);
+}
+
+it('lets users pick a voice, which the next rendering uses', function () {
+    Storage::fake('local');
+    config(['services.gemini.key' => 'g_test']);
+    $user = User::factory()->create();
+    $other = User::factory()->create();
+    useAddon('vorlesen', $user);
+
+    $this->actingAs($user)->get('/vorlesen')->assertInertia(fn ($page) => $page->component('vorlesen::Index', false)
+        ->where('current', Gemini::VOICE)->has('voices', count(Voices::ALL)));
+    $this->actingAs($other)->get('/vorlesen')->assertNotFound();
+
+    $this->actingAs($user)->patch('/vorlesen/stimme', ['voice' => 'Nobody'])->assertSessionHasErrors('voice');
+
+    $note = Note::factory()->for($user)->create(['body' => '<p>Guten Morgen.</p>']);
+    $note->timestamps = false;
+    $note->forceFill(['read_token' => hash('sha256', 'v'), 'read_token_at' => now()])->saveQuietly();
+    $note->timestamps = true;
+    ReadAudio::put($note, Gemini::wav("\x01\x00", 24000));
+    $this->travel(3)->minutes();
+
+    $this->actingAs($user)->patch('/vorlesen/stimme', ['voice' => 'Sulafat'])->assertRedirect();
+    expect(Voices::for($user))->toBe('Sulafat')
+        ->and(Voices::for($other))->toBe(Gemini::VOICE)
+        ->and(ReadAudio::fresh($note))->toBeNull();
+
+    vorlesenGemini();
+    $this->artisan('vorlesen:render')->assertSuccessful();
+    expect(ReadAudio::fresh($note))->not->toBeNull();
+    Http::assertSent(fn ($request) => $request->data()['generationConfig']['speechConfig']['voiceConfig']['prebuiltVoiceConfig']['voiceName'] === 'Sulafat');
+});
+
+it('makes a sample once, keeps it and stops when the daily budget is used', function () {
+    Storage::fake('local');
+    config(['services.gemini.key' => 'g_test']);
+    $user = User::factory()->create();
+    useAddon('vorlesen', $user);
+    vorlesenGemini();
+
+    $this->actingAs($user)->get('/vorlesen/probe/Kore.wav')->assertNotFound();
+    $this->actingAs($user)->post('/vorlesen/probe/Kore')->assertRedirect()->assertSessionHasNoErrors();
+    $this->actingAs($user)->post('/vorlesen/probe/Kore')->assertRedirect();
+    Http::assertSentCount(1);
+    $this->actingAs($user)->get('/vorlesen/probe/Kore.wav')->assertOk()->assertHeader('Content-Type', 'audio/wav');
+    $this->actingAs($user)->post('/vorlesen/probe/Nobody')->assertNotFound();
+
+    while (Gemini::used() < Gemini::SAMPLE_BUDGET) {
+        (new Gemini)->speak('x');
+    }
+    $this->actingAs($user)->post('/vorlesen/probe/Puck')->assertSessionHasErrors('sample');
+    expect(Voices::hasSample('Puck'))->toBeFalse();
 });

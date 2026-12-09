@@ -2,7 +2,7 @@
     "id": "vorlesen",
     "name": "Vorlesen",
     "description": "Vertont Notizen mit Vorlese-Link mit der Sprachausgabe der Gemini API – abrufbar als .wav.",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "requires": "^1.2",
     "permissions": ["notes.read", "network"],
     "per_user": true

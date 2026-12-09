@@ -17,6 +17,7 @@ Ein Addon für [Notes](https://notes.sep-7.de): Notizen mit Vorlese-Link werden 
 
 - `src/RenderAudio.php` – Befehl `vorlesen:render`, läuft alle fünf Minuten über den Scheduler von Notes
 - `src/Speech.php` – Text in Stücke (sehr lange Texte)
+- `src/Voices.php`, `src/VoiceController.php`, `resources/js/pages/Index.vue`, `routes/web.php` – Einstellungen → Vorlesen: Sprecher wählen, Hörproben (Tabelle `vorlesen_settings`)
 - `src/Gemini.php` – Sprachausgabe der Gemini API (`generateContent` mit Audio-Antwort)
 - `src/Wav.php` – Stücke zu einer WAV-Datei zusammensetzen
 - `tests/` – Pest-Tests, laufen in Notes mit `php artisan test`

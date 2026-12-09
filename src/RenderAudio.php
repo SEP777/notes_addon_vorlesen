@@ -45,7 +45,8 @@ class RenderAudio extends Command
                 continue;
             }
             try {
-                $wav = Wav::join(array_map($voice->speak(...), $chunks));
+                $speaker = Voices::for($note->user);
+                $wav = Wav::join(array_map(fn (string $chunk) => $voice->speak($chunk, $speaker), $chunks));
                 // Changed meanwhile: the next run speaks the new text.
                 if ($note->fresh()?->updated_at?->eq($note->updated_at)) {
                     ReadAudio::put($note, $wav);

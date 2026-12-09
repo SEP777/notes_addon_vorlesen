@@ -20,6 +20,8 @@ class VorlesenAddon extends Addon
             $schedule->command('vorlesen:render')->everyFiveMinutes()->withoutOverlapping(60)->runInBackground();
         });
 
+        $this->slot('settings', ['label' => 'Vorlesen', 'href' => '/vorlesen']);
+
         LoadHandbook::register('vorlesen', 'Vorlesen', 'Vorlese-Links als Audio mit einer KI-Stimme (Gemini)', $this->manifest->path.'/resources/handbook/vorlesen.md');
         $this->feature('Vorlesen', 'Notizen mit Vorlese-Link gibt es auch als Audio – mit einer ausdrucksstarken KI-Stimme.');
     }

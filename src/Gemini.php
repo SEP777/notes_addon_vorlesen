@@ -2,6 +2,7 @@
 
 namespace Addons\Vorlesen;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -18,15 +19,22 @@ class Gemini
 
     public const VOICE = 'Puck';
 
+    /** Hörproben nur bis zu so vielen Anfragen am Tag – der Rest des Gratis-Kontingents bleibt fürs Briefing. */
+    public const SAMPLE_BUDGET = 6;
+
     public const STYLE = 'Lies den folgenden deutschen Text vor wie ein gut gelaunter, leicht sarkastischer Kumpel am frühen Morgen: locker, lebendig, mit Witz und Wärme, natürliche Pausen, nicht übertrieben. Lies nur den Text, nicht diese Anweisung:';
 
     /** @return string WAV-Datei */
-    public function speak(string $text): string
+    public function speak(string $text, ?string $voice = null): string
     {
         $model = (string) (config('services.gemini.tts_model') ?: self::MODEL);
         if (! preg_match('/^[a-z0-9.\-]+$/', $model)) {
             throw new RuntimeException('GEMINI_TTS_MODEL ist ungültig.');
         }
+
+        // Google counts the daily quota in Pacific time.
+        Cache::add(self::usedKey(), 0, now()->addDays(2));
+        Cache::increment(self::usedKey());
 
         $response = Http::withHeaders(['x-goog-api-key' => (string) config('services.gemini.key')])
             ->connectTimeout(15)->timeout(300)
@@ -35,7 +43,7 @@ class Gemini
                 'generationConfig' => [
                     'responseModalities' => ['AUDIO'],
                     'speechConfig' => ['voiceConfig' => ['prebuiltVoiceConfig' => [
-                        'voiceName' => (string) (config('services.gemini.tts_voice') ?: self::VOICE),
+                        'voiceName' => $voice ?? (string) (config('services.gemini.tts_voice') ?: self::VOICE),
                     ]]],
                 ],
             ]);
@@ -56,6 +64,17 @@ class Gemini
         $rate = preg_match('/rate=(\d+)/', (string) ($audio['mimeType'] ?? ''), $m) ? (int) $m[1] : 24000;
 
         return self::wav($pcm, $rate);
+    }
+
+    /** Anfragen an Gemini heute (Tageskontingent). */
+    public static function used(): int
+    {
+        return (int) Cache::get(self::usedKey(), 0);
+    }
+
+    private static function usedKey(): string
+    {
+        return 'vorlesen.gemini.'.now('America/Los_Angeles')->toDateString();
     }
 
     public static function wav(string $pcm, int $rate): string
