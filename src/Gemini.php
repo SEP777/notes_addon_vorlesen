@@ -14,7 +14,7 @@ class Gemini
     public const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
     /** Überschreibbar per GEMINI_TTS_MODEL / GEMINI_TTS_VOICE in der .env. */
-    public const MODEL = 'gemini-2.5-flash-preview-tts';
+    public const MODEL = 'gemini-3.8-flash-tts';
 
     public const VOICE = 'Puck';
 
@@ -49,7 +49,10 @@ class Gemini
         if ($pcm === false || $pcm === '') {
             throw new RuntimeException('Gemini hat keine Audiodaten geliefert.');
         }
-        // Raw 16-bit mono PCM, e.g. "audio/L16;codec=pcm;rate=24000".
+        // Newer models send a WAV file, older ones raw 16-bit mono PCM ("audio/L16;codec=pcm;rate=24000").
+        if (str_starts_with($pcm, 'RIFF')) {
+            return $pcm;
+        }
         $rate = preg_match('/rate=(\d+)/', (string) ($audio['mimeType'] ?? ''), $m) ? (int) $m[1] : 24000;
 
         return self::wav($pcm, $rate);

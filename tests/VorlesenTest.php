@@ -55,6 +55,14 @@ it('wraps Gemini PCM into a WAV file', function () {
         ->and(unpack('Vrate', substr($fmt, 4, 4))['rate'])->toBe(24000);
 });
 
+it('keeps a WAV file that Gemini sends as is', function () {
+    Http::fake([Gemini::API.'*' => Http::response(['candidates' => [['content' => ['parts' => [['inlineData' => [
+        'mimeType' => 'audio/wav', 'data' => base64_encode(Gemini::wav("\x05\x00", 16000)),
+    ]]]]]]])]);
+
+    expect((new Gemini)->speak('Hallo'))->toBe(Gemini::wav("\x05\x00", 16000));
+});
+
 it('speaks notes with a read link for users who switched it on', function () {
     Storage::fake('local');
     config(['services.gemini.key' => 'g_test']);
